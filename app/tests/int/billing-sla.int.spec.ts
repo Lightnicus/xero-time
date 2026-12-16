@@ -7,7 +7,7 @@ import {
   type Payload,
   type PayloadRequest,
 } from 'payload'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { TIME_ENTRY_SLA_CHARGE_CONTEXT } from '@/collections/TimeEntries'
 import { getBillingEligibility } from '@/lib/billing/eligibility'
@@ -17,6 +17,7 @@ import {
   prepareDueSlaCharges,
   skipSlaCharge,
 } from '@/lib/billing/sla-charges'
+import type { PreparedSlaCharge } from '@/lib/billing/sla-ready-email'
 import { listMyTimeEntries } from '@/lib/member-app/data'
 import type { AppSession } from '@/lib/member-app/session'
 import {
@@ -24,6 +25,15 @@ import {
   previewProjectRateRecalculation,
 } from '@/lib/projects/rate-recalculation'
 import config from '@/payload.config'
+
+// Records each "SLA invoice ready" email the preparation runs would send (vi.mock is hoisted).
+const readyEmails = vi.hoisted(() => [] as PreparedSlaCharge[][])
+vi.mock('@/lib/billing/sla-ready-email', () => ({
+  sendSlaChargesReadyEmail: async (_payload: unknown, charges: PreparedSlaCharge[]) => {
+    if (charges.length > 0) readyEmails.push([...charges])
+    return charges.length > 0
+  },
+}))
 
 const PASSWORD = 'sla-integration-password!'
 const TENANT_ID = '22222222-2222-4222-8222-222222222222'
@@ -239,6 +249,24 @@ describe.sequential('monthly SLA charges', () => {
     ])
     expect(first.created + second.created).toBe(1)
     expect((await prepareDueSlaCharges(payload, { now: MARCH_START })).created).toBe(0)
+
+    // One email per run that created charges; each charge is announced exactly once.
+    expect(readyEmails).toEqual([
+      [
+        expect.objectContaining({ durationSeconds: 36_000, period: '2027-01' }),
+        expect.objectContaining({ period: '2027-02' }),
+      ],
+      [
+        {
+          amountScaled: 15_000_000,
+          currency: 'NZD',
+          durationSeconds: 36_000,
+          period: '2027-03',
+          projectCode: expect.any(String),
+          projectName: expect.any(String),
+        },
+      ],
+    ])
 
     const charges = await slaCharges()
     expect(charges.map((entry) => entry.slaPeriod)).toEqual(['2027-01', '2027-02', '2027-03'])
