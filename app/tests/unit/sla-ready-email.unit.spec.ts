@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/account-email', () => ({
-  appUserEmailAddresses: mocks.recipients,
+  notificationEmailAddresses: mocks.recipients,
   canDeliverAccountEmail: mocks.canDeliverAccountEmail,
 }))
 

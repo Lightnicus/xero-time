@@ -3036,6 +3036,10 @@ export interface BusinessSetting {
   dateDisplayStyle: 'medium' | 'short' | 'long';
   timeDisplayStyle: '24-hour' | '12-hour';
   /**
+   * Where the app sends its notices, such as “SLA invoice ready” and Xero reconnect alerts. Leave empty to use your sign-in email.
+   */
+  notificationEmail?: string | null;
+  /**
    * Optional address shown to users who need help.
    */
   supportEmail?: string | null;
@@ -3140,6 +3144,7 @@ export interface BusinessSettingsSelect<T extends boolean = true> {
   locale?: T;
   dateDisplayStyle?: T;
   timeDisplayStyle?: T;
+  notificationEmail?: T;
   supportEmail?: T;
   supportPhone?: T;
   updatedAt?: T;
