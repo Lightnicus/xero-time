@@ -1,21 +1,14 @@
 import 'server-only'
 
-import { canDeliverAccountEmail } from '@/lib/account-email'
+import { appUserEmailAddresses, canDeliverAccountEmail } from '@/lib/account-email'
 import { environment } from '@/lib/env'
+import { escapeHTML } from '@/lib/html-escape'
 import { logServerEvent } from '@/lib/observability/logger'
 import { requireMongoModel } from '@/lib/payload/mongo'
 
 import { connectionFailureMessage } from './recovery'
 
 import type { Payload } from 'payload'
-
-const escapeHTML = (value: string): string =>
-  value.replace(
-    /[&<>"']/g,
-    (character) =>
-      ({ '"': '&quot;', '&': '&amp;', "'": '&#39;', '<': '&lt;', '>': '&gt;' })[character] ??
-      character,
-  )
 
 export const reconnectAlertEmail = (input: {
   errorCode: string
@@ -56,15 +49,7 @@ export async function sendReconnectAlert(
     )
     if (!claimed) return false
 
-    const users = await payload.find({
-      collection: 'users',
-      depth: 0,
-      limit: 10,
-      overrideAccess: true,
-      pagination: false,
-      select: { email: true },
-    })
-    const recipients = users.docs.map((user) => user.email).filter(Boolean)
+    const recipients = await appUserEmailAddresses(payload)
     if (recipients.length === 0) return false
 
     const message = reconnectAlertEmail({

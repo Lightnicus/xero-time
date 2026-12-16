@@ -7,7 +7,11 @@ const mocks = vi.hoisted(() => ({
   findOneAndUpdate: vi.fn(),
 }))
 
-vi.mock('@/lib/account-email', () => ({ canDeliverAccountEmail: mocks.canDeliverAccountEmail }))
+vi.mock('@/lib/account-email', () => ({
+  appUserEmailAddresses: async (payload: Payload) =>
+    (await payload.find({ collection: 'users' })).docs.map((user) => user.email),
+  canDeliverAccountEmail: mocks.canDeliverAccountEmail,
+}))
 vi.mock('@/lib/payload/mongo', () => ({
   requireMongoModel: () => ({ findOneAndUpdate: mocks.findOneAndUpdate }),
 }))
@@ -79,7 +83,7 @@ describe('Xero reconnect email', () => {
 
   it('never lets a delivery failure reach the caller', async () => {
     const { payload, sendEmail } = alertPayload()
-    sendEmail.mockRejectedValueOnce(new Error('Resend is down'))
+    sendEmail.mockRejectedValueOnce(new Error('Brevo is down'))
     mocks.findOneAndUpdate.mockResolvedValueOnce({ lastErrorCode: 'connection-missing' })
     await expect(sendReconnectAlert(payload, 'connection-1')).resolves.toBe(false)
   })

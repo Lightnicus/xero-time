@@ -6,6 +6,7 @@ import type { AppSession } from '@/lib/member-app/session'
 import { withPayloadTransaction } from '@/lib/payload/withTransaction'
 
 import { getBillingEligibility } from './eligibility'
+import { durationToQuantityScaled, quantityRateAmountScaled } from './math'
 import {
   type BillingReservationResult,
   confirmBillingPreview,
@@ -21,6 +22,7 @@ import {
   slaSecondsForPeriod,
   slaPeriodStartDate,
 } from './sla'
+import { type PreparedSlaCharge, sendSlaChargesReadyEmail } from './sla-ready-email'
 
 import type { BillingSelection, BlockedBillingEntry, EligibleBillingEntry } from './contracts'
 import type { Payload, PayloadRequest } from 'payload'
@@ -49,7 +51,7 @@ const prepareProject = async (
   currentPeriod: string,
   timezone: string,
   owner: NonNullable<PayloadRequest['user']>,
-): Promise<number> =>
+): Promise<PreparedSlaCharge[]> =>
   withPayloadTransaction(
     payload,
     async (req) => {
@@ -62,17 +64,17 @@ const prepareProject = async (
         overrideAccess: true,
         req,
       })
-      if (project.slaEnabled !== true || project.status !== 'active') return 0
-      if (slaHoursToSeconds(project.slaHoursPerMonth) === null || !project.slaStartPeriod) return 0
+      if (project.slaEnabled !== true || project.status !== 'active') return []
+      if (slaHoursToSeconds(project.slaHoursPerMonth) === null || !project.slaStartPeriod) return []
       const periods = slaPeriodsDue({
         currentPeriod,
         lastPreparedPeriod: project.slaLastPreparedPeriod,
         startPeriod: project.slaStartPeriod,
       })
       const lastPeriod = periods.at(-1)
-      if (!lastPeriod) return 0
+      if (!lastPeriod) return []
 
-      let created = 0
+      const created: PreparedSlaCharge[] = []
       for (const period of periods) {
         const durationSeconds = slaSecondsForPeriod({
           changes: project.slaHoursChanges,
@@ -111,7 +113,17 @@ const prepareProject = async (
           overrideAccess: true,
           req,
         })
-        created += 1
+        created.push({
+          amountScaled: quantityRateAmountScaled(
+            durationToQuantityScaled(durationSeconds),
+            project.hourlyRateScaled,
+          ),
+          currency: project.currency,
+          durationSeconds,
+          period,
+          projectCode: project.code,
+          projectName: project.name,
+        })
       }
       await payload.update({
         collection: 'projects',
@@ -307,14 +319,17 @@ export async function prepareDueSlaCharges(
   const owner = users.docs[0]
   if (!owner) return result
 
+  const created: PreparedSlaCharge[] = []
   for (const project of projects.docs) {
     try {
-      result.created += await prepareProject(
-        payload,
-        String(project.id),
-        currentPeriod,
-        timezone,
-        owner as NonNullable<PayloadRequest['user']>,
+      created.push(
+        ...(await prepareProject(
+          payload,
+          String(project.id),
+          currentPeriod,
+          timezone,
+          owner as NonNullable<PayloadRequest['user']>,
+        )),
       )
     } catch (error) {
       result.failedProjectIDs.push(String(project.id))
@@ -325,5 +340,7 @@ export async function prepareDueSlaCharges(
       })
     }
   }
+  result.created = created.length
+  await sendSlaChargesReadyEmail(payload, created)
   return result
 }

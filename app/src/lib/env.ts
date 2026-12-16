@@ -45,7 +45,7 @@ export type AccountEmailEnvironment =
   | {
       apiKey: string
       configured: true
-      deliveryMode: 'resend'
+      deliveryMode: 'brevo'
       fromAddress: string
       fromName: string
     }
@@ -55,27 +55,27 @@ const emailAddressPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function parseAccountEmailEnvironment(values: EnvironmentValues): AccountEmailEnvironment {
   const deliveryMode = values.ACCOUNT_EMAIL_DELIVERY_MODE?.trim() || 'manual'
   if (deliveryMode === 'manual') return { configured: false, deliveryMode }
-  if (deliveryMode !== 'resend') {
-    throw new Error('ACCOUNT_EMAIL_DELIVERY_MODE must be either manual or resend.')
+  if (deliveryMode !== 'brevo') {
+    throw new Error('ACCOUNT_EMAIL_DELIVERY_MODE must be either manual or brevo.')
   }
 
-  const apiKey = values.RESEND_API_KEY?.trim() ?? ''
-  const fromAddress = values.RESEND_FROM_ADDRESS?.trim() ?? ''
-  const fromName = values.RESEND_FROM_NAME?.trim() ?? ''
+  const apiKey = values.BREVO_API_KEY?.trim() ?? ''
+  const fromAddress = values.EMAIL_FROM_ADDRESS?.trim() ?? ''
+  const fromName = values.EMAIL_FROM_NAME?.trim() ?? ''
 
   if (!apiKey || !fromAddress || !fromName) {
     throw new Error(
-      'RESEND_API_KEY, RESEND_FROM_ADDRESS, and RESEND_FROM_NAME are required when account email delivery uses Resend.',
+      'BREVO_API_KEY, EMAIL_FROM_ADDRESS, and EMAIL_FROM_NAME are required when email delivery uses Brevo.',
     )
   }
   if (apiKey.length > 500 || /\s/.test(apiKey)) {
-    throw new Error('RESEND_API_KEY must be a valid non-whitespace API key.')
+    throw new Error('BREVO_API_KEY must be a valid non-whitespace API key.')
   }
   if (fromAddress.length > 320 || !emailAddressPattern.test(fromAddress)) {
-    throw new Error('RESEND_FROM_ADDRESS must be a valid email address.')
+    throw new Error('EMAIL_FROM_ADDRESS must be a valid email address.')
   }
   if (fromName.length > 120 || /[\r\n]/.test(fromName)) {
-    throw new Error('RESEND_FROM_NAME must be a single-line name of 120 characters or fewer.')
+    throw new Error('EMAIL_FROM_NAME must be a single-line name of 120 characters or fewer.')
   }
 
   return {
