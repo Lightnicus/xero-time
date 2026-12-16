@@ -174,6 +174,10 @@ export interface User {
   timezone: string;
   updatedAt: string;
   createdAt: string;
+  enableAPIKey?: boolean | null;
+  apiKey?: string | null;
+  apiKeyIndex?: string | null;
+  hasAPIKey?: boolean | null;
   email: string;
   resetPasswordToken?: string | null;
   resetPasswordExpiration?: string | null;
@@ -673,6 +677,16 @@ export interface Project {
    * Set when the monthly charge is prepared.
    */
   slaLastPreparedPeriod?: string | null;
+  /**
+   * Optional. From each month listed, charge these hours instead (until the next change). 0 hours stops the SLA from that month. Months already prepared keep their hours.
+   */
+  slaHoursChanges?:
+    | {
+        fromPeriod: string;
+        hoursPerMonth: number;
+        id?: string | null;
+      }[]
+    | null;
   createdBy?: (string | null) | User;
   updatedBy?: (string | null) | User;
   updatedAt: string;
@@ -1908,6 +1922,10 @@ export interface UsersSelect<T extends boolean = true> {
   timezone?: T;
   updatedAt?: T;
   createdAt?: T;
+  enableAPIKey?: T;
+  apiKey?: T;
+  apiKeyIndex?: T;
+  hasAPIKey?: T;
   email?: T;
   resetPasswordToken?: T;
   resetPasswordExpiration?: T;
@@ -1977,6 +1995,13 @@ export interface ProjectsSelect<T extends boolean = true> {
   slaHoursPerMonth?: T;
   slaStartPeriod?: T;
   slaLastPreparedPeriod?: T;
+  slaHoursChanges?:
+    | T
+    | {
+        fromPeriod?: T;
+        hoursPerMonth?: T;
+        id?: T;
+      };
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;

@@ -4,7 +4,9 @@ import { authenticatedField, systemFieldWrite } from '@/access/domain'
 import { authenticated, signedInAdmin } from '@/access/roles'
 import { auditCollectionChange } from '@/lib/audit/change-hooks'
 import {
+  MAX_SLA_HOURS_CHANGES,
   MAX_SLA_HOURS_PER_MONTH,
+  parseSlaHoursChanges,
   slaHoursToSeconds,
   slaPeriodForDate,
   validateSlaHours,
@@ -341,7 +343,8 @@ const businessTimezone = async (req: PayloadRequest): Promise<string> => {
 }
 
 /**
- * A monthly SLA needs its hours; the first month defaults to the current one. The prepared-month
+ * A monthly SLA needs its hours; the first month defaults to the current one. Scheduled hours
+ * changes are validated and kept in month order. The prepared-month
  * cursor is only advanced by the SLA job, so turning an SLA off and on again never re-creates a
  * month that was already prepared (or skipped by deleting its charge).
  */
@@ -350,6 +353,17 @@ export const validateSlaSettings: CollectionBeforeChangeHook<ProjectHookDocument
   originalDoc,
   req,
 }) => {
+  if (Object.hasOwn(data, 'slaHoursChanges')) {
+    const changes = parseSlaHoursChanges(data.slaHoursChanges)
+    if (changes === null) {
+      return projectValidationError(
+        'slaHoursChanges',
+        `Each hours change needs its own month (YYYY-MM) and 0 to ${MAX_SLA_HOURS_PER_MONTH} hours, with at most ${MAX_SLA_HOURS_CHANGES} changes.`,
+        req,
+      )
+    }
+    data.slaHoursChanges = changes
+  }
   const merged = { ...originalDoc, ...data }
   if (merged.slaEnabled !== true) return data
   if (slaHoursToSeconds(merged.slaHoursPerMonth) === null) {
@@ -745,6 +759,41 @@ export const Projects: CollectionConfig = {
                 },
               ],
             },
+            {
+              name: 'slaHoursChanges',
+              label: 'Hours changes',
+              type: 'array',
+              maxRows: MAX_SLA_HOURS_CHANGES,
+              admin: {
+                description:
+                  'Optional. From each month listed, charge these hours instead (until the next change). 0 hours stops the SLA from that month. Months already prepared keep their hours.',
+              },
+              fields: [
+                {
+                  type: 'row',
+                  fields: [
+                    {
+                      name: 'fromPeriod',
+                      label: 'From month',
+                      type: 'text',
+                      required: true,
+                      maxLength: 7,
+                      validate: validateSlaPeriod,
+                      admin: { placeholder: '2027-04', width: '50%' },
+                    },
+                    {
+                      name: 'hoursPerMonth',
+                      label: 'Hours per month',
+                      type: 'number',
+                      required: true,
+                      min: 0,
+                      max: MAX_SLA_HOURS_PER_MONTH,
+                      admin: { step: 0.25, width: '50%' },
+                    },
+                  ],
+                },
+              ],
+            },
           ],
         },
       ],
@@ -763,6 +812,7 @@ export const Projects: CollectionConfig = {
         'name',
         'revenueAccountCode',
         'slaEnabled',
+        'slaHoursChanges',
         'slaHoursPerMonth',
         'slaStartPeriod',
         'status',

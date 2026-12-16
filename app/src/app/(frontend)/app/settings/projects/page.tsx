@@ -4,7 +4,9 @@ import { PageHeader } from '@/app/(frontend)/_components/PageHeader'
 import { PendingSubmitButton } from '@/app/(frontend)/_components/PendingControls'
 import { durationToQuantityScaled, quantityRateAmountScaled } from '@/lib/billing/math'
 import {
+  describeSlaHoursChanges,
   formatSlaHours,
+  parseSlaHoursChanges,
   slaHoursToSeconds,
   slaPeriodForDate,
   slaPeriodLabel,
@@ -240,6 +242,7 @@ export default async function ProjectSettingsPage({
         <div className="mapping-list">
           {activeProjects.map((project) => {
             const slaSeconds = slaHoursToSeconds(project.slaHoursPerMonth)
+            const slaChanges = parseSlaHoursChanges(project.slaHoursChanges) ?? []
             const monthlyAmount =
               slaSeconds === null
                 ? null
@@ -255,6 +258,9 @@ export default async function ProjectSettingsPage({
                   <small>
                     {project.slaEnabled && slaSeconds !== null && monthlyAmount !== null
                       ? `${formatSlaHours(slaSeconds)} × ${formatScaledAmount(project.hourlyRateScaled, project.currency)}/h = ${formatScaledAmount(monthlyAmount, project.currency)} per month before tax` +
+                        (slaChanges.length > 0
+                          ? `, then ${describeSlaHoursChanges(slaChanges)}`
+                          : '') +
                         (project.slaLastPreparedPeriod
                           ? ` · prepared through ${slaPeriodLabel(project.slaLastPreparedPeriod)}`
                           : '')
@@ -262,6 +268,10 @@ export default async function ProjectSettingsPage({
                   </small>
                 </div>
                 <ProjectSlaForm
+                  hoursChanges={(project.slaHoursChanges ?? []).map((change) => ({
+                    fromPeriod: change.fromPeriod,
+                    hoursPerMonth: change.hoursPerMonth,
+                  }))}
                   defaultStartPeriod={
                     project.slaEnabled && project.slaStartPeriod
                       ? project.slaStartPeriod

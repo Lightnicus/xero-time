@@ -513,6 +513,32 @@ describe.sequential('Payload authorization and domain integration', () => {
     ).resolves.toMatchObject({ totalDocs: expect.any(Number) })
   })
 
+  it('authenticates a user API key as that user, and only while it is enabled', async () => {
+    const apiKey = '6f1c4f4e-3a63-4c1b-9d0e-5b3c2a1f0e9d'
+    await payload.update({
+      collection: 'users',
+      data: { apiKey, enableAPIKey: true } as never,
+      id: user.id,
+      overrideAccess: false,
+      req: userReq,
+    })
+    const headers = new Headers({ Authorization: `users API-Key ${apiKey}` })
+    const authenticated = await payload.auth({ headers })
+    expect(authenticated.user).toMatchObject({ collection: 'users', id: user.id })
+
+    await payload.update({
+      collection: 'users',
+      data: { enableAPIKey: false } as never,
+      id: user.id,
+      overrideAccess: false,
+      req: userReq,
+    })
+    expect((await payload.auth({ headers })).user).toBeNull()
+    expect(
+      (await payload.auth({ headers: new Headers({ Authorization: 'users API-Key wrong' }) })).user,
+    ).toBeNull()
+  })
+
   it('requires eight characters on user creation and password changes', async () => {
     await expect(
       createDocument(

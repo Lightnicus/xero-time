@@ -5,7 +5,7 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { ValidationError } from 'payload'
 
-import { validateSlaHours, validateSlaPeriod } from '@/lib/billing/sla'
+import { parseSlaHoursChanges, validateSlaHours, validateSlaPeriod } from '@/lib/billing/sla'
 import { prepareDueSlaCharges } from '@/lib/billing/sla-charges'
 import { validateOptionalXeroID } from '@/lib/domain/validation'
 import { requireAppSession } from '@/lib/member-app/session'
@@ -88,7 +88,7 @@ export async function updateProjectXeroItemAction(
   )
 }
 
-export type ProjectSlaField = 'slaHoursPerMonth' | 'slaStartPeriod'
+export type ProjectSlaField = 'slaHoursChanges' | 'slaHoursPerMonth' | 'slaStartPeriod'
 
 export type ProjectSlaActionState = {
   fieldErrors?: Partial<Record<ProjectSlaField, string>>
@@ -116,6 +116,20 @@ export async function updateProjectSlaAction(
   }
   const periodError = validateSlaPeriod(startPeriod)
   if (periodError !== true) fieldErrors.slaStartPeriod = periodError
+  const changeMonths = formData.getAll('slaChangeFromPeriod').map(String)
+  const changeHours = formData.getAll('slaChangeHours').map(String)
+  const hoursChanges = parseSlaHoursChanges(
+    changeMonths.map((fromPeriod, index) => ({
+      fromPeriod: fromPeriod.trim(),
+      hoursPerMonth: changeHours[index]?.trim() ? Number(changeHours[index]) : null,
+    })),
+  )
+  if (hoursChanges === null || changeMonths.length !== changeHours.length) {
+    fieldErrors.slaHoursChanges =
+      'Give each hours change its own month and 0 or more hours (0 stops the SLA).'
+  } else if (startPeriod && hoursChanges.some((change) => change.fromPeriod <= startPeriod)) {
+    fieldErrors.slaHoursChanges = 'Each hours change must start after the first month.'
+  }
   if (Object.keys(fieldErrors).length > 0) {
     return { fieldErrors, message: 'Check the SLA settings and try again.' }
   }
@@ -131,6 +145,7 @@ export async function updateProjectSlaAction(
       collection: 'projects',
       data: {
         slaEnabled: enabled,
+        slaHoursChanges: hoursChanges ?? [],
         slaHoursPerMonth: hours,
         slaStartPeriod: startPeriod,
       },
@@ -143,7 +158,11 @@ export async function updateProjectSlaAction(
     if (error instanceof ValidationError) {
       const payloadErrors: NonNullable<ProjectSlaActionState['fieldErrors']> = {}
       for (const item of error.data.errors) {
-        if (item.path === 'slaHoursPerMonth' || item.path === 'slaStartPeriod') {
+        if (
+          item.path === 'slaHoursChanges' ||
+          item.path === 'slaHoursPerMonth' ||
+          item.path === 'slaStartPeriod'
+        ) {
           payloadErrors[item.path] = item.message
         }
       }

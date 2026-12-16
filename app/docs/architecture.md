@@ -6,7 +6,7 @@ There are no roles. A signed-in user can use the custom `/app` UI and Payload Ad
 
 ## Trust boundaries
 
-- Sign-in is Payload email/password only.
+- Sign-in is Payload email/password only. A user can also enable a Payload API key (`Authorization: users API-Key …`) for scripted REST access as that user; it is how a trusted agent applies requested settings on the live app.
 - Xero accounting uses one OAuth client configured in the signed-in app, encrypted rotating credentials, one pinned tenant, and minimum-purpose accounting scopes. Accounting callbacks cannot create users or application sessions.
 - Invoice confirmation commits immutable snapshots and reservation intent before dispatch. Xero mutation and reconciliation jobs load the saved payload by export ID.
 - Webhooks are authenticated over the exact raw body, persisted minimally, and processed asynchronously. Remote changes never release time automatically.
@@ -21,6 +21,6 @@ There are no roles. A signed-in user can use the custom `/app` UI and Payload Ad
 - `src/app/(frontend)`: custom pages and bounded route handlers; `src/app/(payload)` contains Payload Admin.
 - `tests`: unit, real replica-set integration, and Playwright browser coverage.
 
-A monthly SLA charge is a time entry marked with its `slaPeriod` (YYYY-MM), so it is reserved, exported, released and rebilled by the same saga as worked time. The per-minute cron (and the billing page) prepares due charges from each project's SLA settings, one per project and month, which is enforced by a partial unique index. The time screens exclude SLA charges.
+A monthly SLA charge is a time entry marked with its `slaPeriod` (YYYY-MM), so it is reserved, exported, released and rebilled by the same saga as worked time. The per-minute cron (and the billing page) prepares due charges from each project's SLA settings (monthly hours plus optional scheduled hours changes), one per project and month, which is enforced by a partial unique index. The time screens exclude SLA charges.
 
 Mongo IDs and Xero IDs remain durable references; names and financial values used for billing are immutable snapshots. Historical records survive customer and project archival. The audit log records events automatically.

@@ -116,3 +116,65 @@ export function formatSlaHours(durationSeconds: number): string {
 export function slaChargeDescription(period: string, durationSeconds: number): string {
   return `SLA – ${slaPeriodLabel(period)} (${formatSlaHours(durationSeconds)})`
 }
+
+/** At most this many scheduled changes of the monthly hours per project. */
+export const MAX_SLA_HOURS_CHANGES = 24
+
+/**
+ * A scheduled change of the monthly hours: from `fromPeriod` on, each month is charged
+ * `hoursPerMonth` until the next change. 0 hours stops the SLA from that month.
+ */
+export type SlaHoursChange = { fromPeriod: string; hoursPerMonth: number }
+
+/** Like slaHoursToSeconds, but 0 (no charge from that month) is allowed. */
+export function slaChangeHoursToSeconds(hours: unknown): null | number {
+  return hours === 0 ? 0 : slaHoursToSeconds(hours)
+}
+
+/** The valid changes, sorted by month; null when any change is invalid or a month repeats. */
+export function parseSlaHoursChanges(value: unknown): null | SlaHoursChange[] {
+  if (value == null) return []
+  if (!Array.isArray(value) || value.length > MAX_SLA_HOURS_CHANGES) return null
+  const changes: SlaHoursChange[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return null
+    const { fromPeriod, hoursPerMonth } = item as Record<string, unknown>
+    if (!isValidSlaPeriod(fromPeriod) || slaChangeHoursToSeconds(hoursPerMonth) === null) {
+      return null
+    }
+    changes.push({ fromPeriod, hoursPerMonth: hoursPerMonth as number })
+  }
+  changes.sort((left, right) => left.fromPeriod.localeCompare(right.fromPeriod))
+  if (changes.some((change, index) => changes[index - 1]?.fromPeriod === change.fromPeriod)) {
+    return null
+  }
+  return changes
+}
+
+/**
+ * Seconds to charge for `period`: the latest change starting on or before it, otherwise the base
+ * monthly hours. 0 means no charge that month; null means the settings are invalid.
+ */
+export function slaSecondsForPeriod(input: {
+  changes?: unknown
+  hoursPerMonth: unknown
+  period: string
+}): null | number {
+  const changes = parseSlaHoursChanges(input.changes)
+  if (changes === null) return null
+  const change = changes.filter((item) => item.fromPeriod <= input.period).at(-1)
+  return change
+    ? slaChangeHoursToSeconds(change.hoursPerMonth)
+    : slaHoursToSeconds(input.hoursPerMonth)
+}
+
+/** "4 hours from April 2027, then stops from July 2027" for the scheduled changes, in order. */
+export function describeSlaHoursChanges(changes: readonly SlaHoursChange[]): string {
+  return changes
+    .map((change) =>
+      change.hoursPerMonth === 0
+        ? `stops from ${slaPeriodLabel(change.fromPeriod)}`
+        : `${formatSlaHours(slaChangeHoursToSeconds(change.hoursPerMonth) ?? 0)} from ${slaPeriodLabel(change.fromPeriod)}`,
+    )
+    .join(', then ')
+}

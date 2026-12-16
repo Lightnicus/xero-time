@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   MAX_SLA_CATCH_UP_PERIODS,
+  describeSlaHoursChanges,
+  parseSlaHoursChanges,
+  slaSecondsForPeriod,
   nextSlaPeriod,
   slaChargeDescription,
   slaHoursToSeconds,
@@ -85,5 +88,53 @@ describe('monthly SLA periods', () => {
     expect(slaChargeDescription('2027-03', 27_000)).toBe('SLA – March 2027 (7.5 hours)')
     expect(slaChargeDescription('2027-03', 3_600)).toBe('SLA – March 2027 (1 hour)')
     expect(slaChargeDescription('2027-03', 26_100)).toBe('SLA – March 2027 (7.25 hours)')
+  })
+
+  it('charges the hours of the latest scheduled change for each month', () => {
+    // Venjakob: 8 hours January to March 2027, then 4 hours from April with no end.
+    const venjakob = { changes: [{ fromPeriod: '2027-04', hoursPerMonth: 4 }], hoursPerMonth: 8 }
+    expect(slaSecondsForPeriod({ ...venjakob, period: '2027-01' })).toBe(8 * 3_600)
+    expect(slaSecondsForPeriod({ ...venjakob, period: '2027-03' })).toBe(8 * 3_600)
+    expect(slaSecondsForPeriod({ ...venjakob, period: '2027-04' })).toBe(4 * 3_600)
+    expect(slaSecondsForPeriod({ ...venjakob, period: '2031-11' })).toBe(4 * 3_600)
+
+    const stopped = {
+      changes: [
+        { fromPeriod: '2027-07', hoursPerMonth: 0 },
+        { fromPeriod: '2027-04', hoursPerMonth: 4 },
+      ],
+      hoursPerMonth: 8,
+    }
+    expect(slaSecondsForPeriod({ ...stopped, period: '2027-06' })).toBe(4 * 3_600)
+    expect(slaSecondsForPeriod({ ...stopped, period: '2027-07' })).toBe(0)
+    expect(slaSecondsForPeriod({ changes: null, hoursPerMonth: 8, period: '2027-01' })).toBe(28_800)
+  })
+
+  it('accepts only distinct, valid hours changes and sorts them by month', () => {
+    expect(
+      parseSlaHoursChanges([
+        { fromPeriod: '2027-07', hoursPerMonth: 0, id: 'b' },
+        { fromPeriod: '2027-04', hoursPerMonth: 4, id: 'a' },
+      ]),
+    ).toEqual([
+      { fromPeriod: '2027-04', hoursPerMonth: 4 },
+      { fromPeriod: '2027-07', hoursPerMonth: 0 },
+    ])
+    expect(
+      parseSlaHoursChanges([
+        { fromPeriod: '2027-04', hoursPerMonth: 4 },
+        { fromPeriod: '2027-04', hoursPerMonth: 2 },
+      ]),
+    ).toBeNull()
+    expect(parseSlaHoursChanges([{ fromPeriod: '2027-4', hoursPerMonth: 4 }])).toBeNull()
+    expect(parseSlaHoursChanges([{ fromPeriod: '2027-04', hoursPerMonth: -1 }])).toBeNull()
+    expect(parseSlaHoursChanges([{ fromPeriod: '2027-04', hoursPerMonth: null }])).toBeNull()
+    expect(slaSecondsForPeriod({ changes: 'nope', hoursPerMonth: 8, period: '2027-01' })).toBeNull()
+    expect(
+      describeSlaHoursChanges([
+        { fromPeriod: '2027-04', hoursPerMonth: 4 },
+        { fromPeriod: '2027-07', hoursPerMonth: 0 },
+      ]),
+    ).toBe('4 hours from April 2027, then stops from July 2027')
   })
 })
