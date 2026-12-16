@@ -16,6 +16,9 @@ export type ProjectOption = Pick<Project, 'billableByDefault' | 'code' | 'id' | 
 export type TimeProjectFilterOption = Pick<ProjectOption, 'code' | 'id' | 'name'>
 export type TimeCustomerFilterOption = { id: string; name: string }
 
+/** Monthly SLA charges are billing items, not worked time, so the time screens leave them out. */
+const workedTimeOnly: Where = { slaPeriod: { equals: null } }
+
 export type TimeTotal = {
   date: string
   durationSeconds: number
@@ -54,7 +57,7 @@ export async function listMyTimeEntries(
   totalPages: number
 }> {
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
-  const clauses: Where[] = [{ owner: { equals: session.user.id } }]
+  const clauses: Where[] = [{ owner: { equals: session.user.id } }, workedTimeOnly]
   const range = filters ? dateRangeForFilters(filters) : null
 
   if (range) {
@@ -174,7 +177,7 @@ export async function findMyTimeEntry(session: AppSession, id: string): Promise<
     overrideAccess: false,
     req: session.req,
     where: {
-      and: [{ id: { equals: id } }, { owner: { equals: session.user.id } }],
+      and: [{ id: { equals: id } }, { owner: { equals: session.user.id } }, workedTimeOnly],
     },
   })
 
@@ -228,9 +231,7 @@ export async function listMyProjectFilterOptions(
     pagination: false,
     req: session.req,
     sort: 'projectCodeSnapshot',
-    where: {
-      owner: { equals: session.user.id },
-    },
+    where: { and: [{ owner: { equals: session.user.id } }, workedTimeOnly] },
   })
   const projects = new Map<string, TimeProjectFilterOption>()
 
@@ -260,7 +261,7 @@ export async function listMyCustomerFilterOptions(
     pagination: false,
     req: session.req,
     sort: 'customerNameSnapshot',
-    where: { owner: { equals: session.user.id } },
+    where: { and: [{ owner: { equals: session.user.id } }, workedTimeOnly] },
   })
   const customers = new Map<string, TimeCustomerFilterOption>()
   for (const entry of result.docs) {

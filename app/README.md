@@ -51,7 +51,7 @@ Anyone who can reach a completely empty deployment could create that first user,
 
 The Payload model includes the user, settings, customers, projects and time, the encrypted Xero accounting grant, cached Xero references, immutable export snapshots and attempts, webhook receipts, release lineage, and append-only audit events.
 
-The custom application provides email/password sign-in, profile and password settings, time entry by range or duration, filtered totals, Xero contact mapping, project-rate recalculation, the billing queue and preview, background or wait export, reconciliation and status tools, and release and rebill.
+The custom application provides email/password sign-in, profile and password settings, time entry by range or duration, filtered totals, Xero contact mapping, project-rate recalculation, the billing queue and preview, monthly SLA charges with one-click invoices, background or wait export, reconciliation and status tools, and release and rebill.
 
 ## Trying the application
 

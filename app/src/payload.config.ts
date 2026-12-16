@@ -103,6 +103,16 @@ export default buildConfig({
           unique: true,
         },
       ),
+      // One monthly SLA charge per project and month. Worked time has no slaPeriod and is not
+      // indexed here.
+      requireMongoModel(payload, 'time-entries').collection.createIndex(
+        { project: 1, slaPeriod: 1 },
+        {
+          name: 'project_1_slaPeriod_1_unique_when_present',
+          partialFilterExpression: { slaPeriod: { $type: 'string' } },
+          unique: true,
+        },
+      ),
       database
         .collection('application_rate_limits')
         .createIndex({ cleanupAt: 1 }, { expireAfterSeconds: 0, name: 'cleanupAt_1' }),

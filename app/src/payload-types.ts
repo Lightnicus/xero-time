@@ -660,6 +660,19 @@ export interface Project {
    * Required for an item/rate/currency/account/tax/tracking change when unbilled entries exist. Future previews may use the change; reserved/exported snapshots remain unchanged.
    */
   confirmUnbilledImpact?: boolean | null;
+  slaEnabled?: boolean | null;
+  /**
+   * Charged at the project hourly rate, for example 10 or 7.5.
+   */
+  slaHoursPerMonth?: number | null;
+  /**
+   * YYYY-MM. Defaults to the current month.
+   */
+  slaStartPeriod?: string | null;
+  /**
+   * Set when the monthly charge is prepared.
+   */
+  slaLastPreparedPeriod?: string | null;
   createdBy?: (string | null) | User;
   updatedBy?: (string | null) | User;
   updatedAt: string;
@@ -1143,6 +1156,10 @@ export interface TimeEntry {
    * ISO project/customer currency captured with the rate.
    */
   currencySnapshot: string;
+  /**
+   * Set only on a monthly SLA charge (YYYY-MM). SLA charges are prepared automatically and cannot be edited; delete an unbilled one to skip that month.
+   */
+  slaPeriod?: string | null;
   /**
    * Derived from the selected project; direct reassignment is prohibited.
    */
@@ -1956,6 +1973,10 @@ export interface ProjectsSelect<T extends boolean = true> {
   taxType?: T;
   trackingCategories?: T;
   confirmUnbilledImpact?: T;
+  slaEnabled?: T;
+  slaHoursPerMonth?: T;
+  slaStartPeriod?: T;
+  slaLastPreparedPeriod?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;
@@ -1981,6 +2002,7 @@ export interface TimeEntriesSelect<T extends boolean = true> {
   durationSeconds?: T;
   rateSnapshotScaled?: T;
   currencySnapshot?: T;
+  slaPeriod?: T;
   customer?: T;
   customerNameSnapshot?: T;
   projectNameSnapshot?: T;

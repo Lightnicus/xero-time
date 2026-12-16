@@ -293,4 +293,49 @@ test.describe.serial('Billing application', () => {
     await page.getByRole('link', { name: 'Cancel preview' }).click()
     await expect(page.getByRole('checkbox', { name: /^Select Billing/ })).toHaveCount(2)
   })
+
+  test('prepares a monthly SLA charge and creates its invoice with one click', async ({ page }) => {
+    await signIn(page)
+    await page.goto('/app/settings/projects#sla')
+
+    const slaRow = page.locator('#sla .mapping-row').filter({ hasText: 'E2E-BILL' })
+    await expect(slaRow).toContainText('No SLA')
+    await slaRow.getByRole('checkbox', { name: 'Charge a monthly SLA for this project' }).check()
+    await slaRow.getByLabel('Hours per month').fill('10')
+    const firstMonth = await slaRow.getByLabel('First month').inputValue()
+    expect(firstMonth).toMatch(/^\d{4}-\d{2}$/)
+    await slaRow.getByRole('button', { name: 'Save SLA' }).click()
+
+    await expect(page.getByRole('status')).toContainText('SLA settings saved for E2E-BILL')
+    const savedRow = page.locator('#sla .mapping-row').filter({ hasText: 'E2E-BILL' })
+    await expect(savedRow).toContainText('10 hours × NZD 200.01/h = NZD 2,000.05 per month')
+
+    await page.goto('/app/billing')
+    const slaPanel = page.getByRole('region', { name: 'SLA invoices' })
+    await expect(slaPanel.getByRole('heading', { name: /E2E-BILL/ })).toBeVisible()
+    await expect(slaPanel).toContainText(`invoice dated ${firstMonth}-01`)
+    await expect(slaPanel).toContainText('NZD 2,000.05 before tax')
+    // The charge is not worked time, but it is a billable line like any other in the queue.
+    await expect(page.getByRole('checkbox', { name: /^Select SLA – / })).toHaveCount(1)
+
+    await slaPanel.getByRole('button', { name: 'Create invoice in Xero' }).click()
+    await expect(page).toHaveURL(/\/app\/billing\/exports\?batch=.*status=created/)
+
+    const exportRow = page.locator('tbody tr').first()
+    await exportRow.getByRole('link').first().click()
+    await expect(page.getByText(/SLA – .+ \(10 hours\)/).first()).toBeVisible()
+    const cancelSection = page.locator('section').filter({
+      has: page.getByRole('heading', { name: 'Cancel before send', exact: true }),
+    })
+    await cancelSection.getByRole('button', { name: 'Cancel export' }).click()
+    await expect(page).toHaveURL(/status=cancelled/)
+
+    await page.goto('/app/billing')
+    await expect(slaPanel.getByRole('button', { name: 'Create invoice in Xero' })).toBeVisible()
+    await slaPanel.getByText('Skip this month…').click()
+    await slaPanel.getByRole('button', { name: /^Skip / }).click()
+    await expect(page).toHaveURL(/status=sla-skipped/)
+    await expect(slaPanel).toContainText('All SLA invoices are up to date.')
+    await expect(page.getByRole('checkbox', { name: /^Select SLA – / })).toHaveCount(0)
+  })
 })

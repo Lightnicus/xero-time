@@ -1,7 +1,13 @@
 import { ValidationError } from 'payload'
 
-import { authenticatedField, systemFieldWrite, unbilledTimeOnly } from '@/access/domain'
+import {
+  authenticatedField,
+  editableTimeOnly,
+  systemFieldWrite,
+  unbilledTimeOnly,
+} from '@/access/domain'
 import { authenticated, isSignedIn, signedInAdmin } from '@/access/roles'
+import { MAX_SLA_HOURS_PER_MONTH, isValidSlaPeriod, slaPeriodStartDate } from '@/lib/billing/sla'
 import {
   DEFAULT_TIMEZONE,
   MAX_TIME_ENTRY_SECONDS,
@@ -39,6 +45,8 @@ const requestedUpdateFields = new WeakMap<PayloadRequest, Set<string>>()
 /** Required on trusted Local API calls that perform one exact billing transition. */
 export const TIME_ENTRY_BILLING_MUTATION_CONTEXT = 'allowTimeEntryBillingMutation'
 export type TimeEntryBillingMutation = 'export' | 'release' | 'reserve'
+/** Required on the trusted Local API call that creates a monthly SLA charge. */
+export const TIME_ENTRY_SLA_CHARGE_CONTEXT = 'createSlaCharge'
 
 type TimeEntryHookDocument = Record<string, unknown> & { id: number | string }
 
@@ -99,6 +107,72 @@ const activeUserTimezone = (user: unknown): string | null => {
 const validateDescription: Validate<string> = (value) =>
   typeof value === 'string' && value.trim().length > 0 ? true : 'Describe the work performed.'
 
+const MAX_SLA_CHARGE_SECONDS = MAX_SLA_HOURS_PER_MONTH * 60 * 60
+
+/** SLA charges (marked by `slaPeriod`) may exceed the 24-hour limit of worked time. */
+const validateDurationSeconds: Validate<number> = (value, { siblingData }) => {
+  const max =
+    isRecord(siblingData) && isValidSlaPeriod(siblingData.slaPeriod)
+      ? MAX_SLA_CHARGE_SECONDS
+      : MAX_TIME_ENTRY_SECONDS
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 60 &&
+    value % 60 === 0 &&
+    value <= max
+    ? true
+    : 'Duration must be a positive whole number of minutes within the allowed maximum.'
+}
+
+/**
+ * A monthly SLA charge is created only by the SLA job (`slaPeriod` is system-written). Its
+ * duration is the project's monthly hours and its work date is the first day of the month; later
+ * system updates (rate recalculation, customer moves, billing transitions) keep both.
+ */
+const normalizeSlaCharge = (
+  data: Partial<TimeEntryHookDocument>,
+  merged: Record<string, unknown>,
+  operation: string,
+  req: PayloadRequest,
+): Partial<TimeEntryHookDocument> => {
+  if (operation !== 'create') return data
+  if (req.context?.[TIME_ENTRY_SLA_CHARGE_CONTEXT] !== true) {
+    return timeEntryValidationError(
+      'slaPeriod',
+      'SLA charges are prepared automatically from the project SLA settings.',
+      req,
+    )
+  }
+  const period = merged.slaPeriod as string
+  const durationSeconds = merged.durationSeconds
+  if (
+    typeof durationSeconds !== 'number' ||
+    !Number.isSafeInteger(durationSeconds) ||
+    durationSeconds < 60 ||
+    durationSeconds % 60 !== 0 ||
+    durationSeconds > MAX_SLA_CHARGE_SECONDS
+  ) {
+    return timeEntryValidationError(
+      'durationSeconds',
+      'An SLA charge needs a positive whole number of minutes.',
+      req,
+    )
+  }
+  data.inputMode = 'duration'
+  data.startAt = null
+  data.endAt = null
+  data.enteredHours = null
+  data.enteredMinutes = null
+  data.workDate = slaPeriodStartDate(period)
+  data.timezone = isValidIanaTimezone(merged.timezone) ? merged.timezone : DEFAULT_TIMEZONE
+  data.billable = true
+  data.billingStatus = 'unbilled'
+  data.currentExport = null
+  data.reservedAt = null
+  data.exportedAt = null
+  return data
+}
+
 /**
  * Produces one canonical, minute-precise duration while retaining only the fields
  * belonging to the selected source mode.
@@ -112,6 +186,7 @@ const normalizeTimeInput: CollectionBeforeValidateHook<TimeEntryHookDocument> = 
   if (!data) return data
 
   const merged = { ...originalDoc, ...data }
+  if (isValidSlaPeriod(merged.slaPeriod)) return normalizeSlaCharge(data, merged, operation, req)
   const inputMode = merged.inputMode
   const timezoneCandidate = merged.timezone ?? activeUserTimezone(req.user) ?? DEFAULT_TIMEZONE
 
@@ -480,7 +555,7 @@ export const TimeEntries: CollectionConfig = {
     delete: unbilledTimeOnly,
     read: authenticated,
     readVersions: authenticated,
-    update: unbilledTimeOnly,
+    update: editableTimeOnly,
   },
   admin: {
     defaultColumns: [
@@ -692,7 +767,7 @@ export const TimeEntries: CollectionConfig = {
                   type: 'number',
                   required: true,
                   min: 60,
-                  max: MAX_TIME_ENTRY_SECONDS,
+                  validate: validateDurationSeconds,
                   access: {
                     create: systemFieldWrite,
                     read: authenticatedField,
@@ -749,6 +824,22 @@ export const TimeEntries: CollectionConfig = {
                   },
                 },
               ],
+            },
+            {
+              name: 'slaPeriod',
+              label: 'SLA month',
+              type: 'text',
+              maxLength: 7,
+              access: {
+                create: systemFieldWrite,
+                read: authenticatedField,
+                update: systemFieldWrite,
+              },
+              admin: {
+                description:
+                  'Set only on a monthly SLA charge (YYYY-MM). SLA charges are prepared automatically and cannot be edited; delete an unbilled one to skip that month.',
+                readOnly: true,
+              },
             },
             {
               name: 'customer',

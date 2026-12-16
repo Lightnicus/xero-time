@@ -682,3 +682,45 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.sla-invoice-actions {
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+}
+
+.sla-skip summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  text-align: right;
+}
+
+.sla-skip form {
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.sla-skip form p {
+  max-width: 18rem;
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+@media (max-width: 850px) {
+  .sla-invoice-actions,
+  .sla-skip form {
+    justify-items: stretch;
+  }
+
+  .sla-invoice-actions .button {
+    width: 100%;
+  }
+
+  .sla-skip summary,
+  .sla-skip form p {
+    text-align: left;
+  }
+}

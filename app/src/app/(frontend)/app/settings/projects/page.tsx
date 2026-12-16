@@ -2,12 +2,21 @@ import Link from 'next/link'
 
 import { PageHeader } from '@/app/(frontend)/_components/PageHeader'
 import { PendingSubmitButton } from '@/app/(frontend)/_components/PendingControls'
+import { durationToQuantityScaled, quantityRateAmountScaled } from '@/lib/billing/math'
+import {
+  formatSlaHours,
+  slaHoursToSeconds,
+  slaPeriodForDate,
+  slaPeriodLabel,
+} from '@/lib/billing/sla'
+import { slaBusinessTimezone } from '@/lib/billing/sla-charges'
 import { formatScaledAmount } from '@/lib/domain/money'
 import { requireAppSession } from '@/lib/member-app/session'
 import { previewProjectRateRecalculation } from '@/lib/projects/rate-recalculation'
 import { buildProjectXeroItemOptions } from '@/lib/projects/xero-items'
 
 import { recalculateProjectRatesAction } from './actions'
+import { ProjectSlaForm } from './ProjectSlaForm'
 import { ProjectXeroItemForm } from './ProjectXeroItemForm'
 
 import type { Metadata } from 'next'
@@ -19,6 +28,8 @@ type SearchParams = {
   item?: string
   itemProject?: string
   project?: string
+  sla?: string
+  slaProject?: string
   updated?: string
 }
 
@@ -95,6 +106,12 @@ export default async function ProjectSettingsPage({
     typeof params.itemProject === 'string'
       ? projects.docs.find((project) => String(project.id) === params.itemProject)
       : null
+  const currentSlaPeriod = slaPeriodForDate(new Date(), await slaBusinessTimezone(session.payload))
+  const slaProject =
+    typeof params.slaProject === 'string'
+      ? projects.docs.find((project) => String(project.id) === params.slaProject)
+      : null
+  const activeProjects = projects.docs.filter((project) => project.status === 'active')
   let preview = null
   if (params.project) {
     try {
@@ -113,7 +130,7 @@ export default async function ProjectSettingsPage({
           </Link>
         }
         breadcrumb={{ current: 'Project billing', href: '/app/settings', label: 'Settings' }}
-        description="Map each project to its Xero sales item, and manage the rates applied to time and invoice previews."
+        description="Map each project to its Xero sales item, set monthly SLAs, and manage the rates applied to time and invoice previews."
         title="Project billing"
       />
 
@@ -201,6 +218,63 @@ export default async function ProjectSettingsPage({
               </article>
             )
           })}
+        </div>
+      </section>
+
+      {params.sla === 'saved' && (
+        <div className="notice notice-success" role="status">
+          SLA settings saved{slaProject ? ` for ${slaProject.code} — ${slaProject.name}` : ''}.
+        </div>
+      )}
+
+      <section className="panel page-stack" id="sla">
+        <div>
+          <h2>Monthly SLAs</h2>
+          <p>
+            A project with an SLA is charged its monthly hours at the project rate on the 1st of
+            each month. The charge waits under{' '}
+            <Link href="/app/billing#sla-invoices">SLA invoices</Link> on the billing page, ready to
+            create in Xero with one click. Time logged on the project is billed separately as usual.
+          </p>
+        </div>
+        <div className="mapping-list">
+          {activeProjects.map((project) => {
+            const slaSeconds = slaHoursToSeconds(project.slaHoursPerMonth)
+            const monthlyAmount =
+              slaSeconds === null
+                ? null
+                : quantityRateAmountScaled(
+                    durationToQuantityScaled(slaSeconds),
+                    project.hourlyRateScaled,
+                  )
+            return (
+              <article className="mapping-row" id={`project-sla-${project.id}`} key={project.id}>
+                <div>
+                  <strong>{project.code}</strong>
+                  <p>{project.name}</p>
+                  <small>
+                    {project.slaEnabled && slaSeconds !== null && monthlyAmount !== null
+                      ? `${formatSlaHours(slaSeconds)} × ${formatScaledAmount(project.hourlyRateScaled, project.currency)}/h = ${formatScaledAmount(monthlyAmount, project.currency)} per month before tax` +
+                        (project.slaLastPreparedPeriod
+                          ? ` · prepared through ${slaPeriodLabel(project.slaLastPreparedPeriod)}`
+                          : '')
+                      : 'No SLA'}
+                  </small>
+                </div>
+                <ProjectSlaForm
+                  defaultStartPeriod={
+                    project.slaEnabled && project.slaStartPeriod
+                      ? project.slaStartPeriod
+                      : currentSlaPeriod
+                  }
+                  enabled={project.slaEnabled === true}
+                  hoursPerMonth={project.slaHoursPerMonth ?? null}
+                  projectID={String(project.id)}
+                />
+              </article>
+            )
+          })}
+          {activeProjects.length === 0 && <p className="muted-copy">No active projects.</p>}
         </div>
       </section>
 
