@@ -87,8 +87,20 @@ export function canDeliverAccountEmail(payload: Payload): boolean {
   return environment.accountEmail.configured && payload.email?.name === BREVO_ADAPTER_NAME
 }
 
-/** Where the app's own notices go: every user's address (the app has a single user). */
-export async function appUserEmailAddresses(payload: Payload): Promise<string[]> {
+/**
+ * Where the app's own notices go: the notification email from Business Settings, or else every
+ * user's sign-in address (the app has a single user).
+ */
+export async function notificationEmailAddresses(payload: Payload): Promise<string[]> {
+  const settings = await payload.findGlobal({
+    slug: 'business-settings',
+    depth: 0,
+    overrideAccess: true,
+  })
+  const configured =
+    typeof settings.notificationEmail === 'string' ? settings.notificationEmail.trim() : ''
+  if (configured) return [configured]
+
   const users = await payload.find({
     collection: 'users',
     depth: 0,

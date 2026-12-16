@@ -23,6 +23,6 @@ There are no roles. A signed-in user can use the custom `/app` UI and Payload Ad
 
 A monthly SLA charge is a time entry marked with its `slaPeriod` (YYYY-MM), so it is reserved, exported, released and rebilled by the same saga as worked time. The per-minute cron (and the billing page) prepares due charges from each project's SLA settings (monthly hours plus optional scheduled hours changes), one per project and month, which is enforced by a partial unique index. The run that creates charges sends one "SLA invoice ready" email listing them (best-effort, after the transaction commits), so each charge is announced once. The time screens exclude SLA charges.
 
-Email goes through Brevo's transactional API (`src/lib/account-email.ts`) when `ACCOUNT_EMAIL_DELIVERY_MODE=brevo`. Every app email goes to the app user's address.
+Email goes through Brevo's transactional API (`src/lib/account-email.ts`) when `ACCOUNT_EMAIL_DELIVERY_MODE=brevo`. The password reset goes to the user's sign-in address; notices (SLA invoice ready, Xero reconnect alert) go to Business Settings → Notifications → Notification email, or the sign-in address when that is empty. `POST /api/globals/business-settings/send-test-email` (signed in) sends a test to that address.
 
 Mongo IDs and Xero IDs remain durable references; names and financial values used for billing are immutable snapshots. Historical records survive customer and project archival. The audit log records events automatically.

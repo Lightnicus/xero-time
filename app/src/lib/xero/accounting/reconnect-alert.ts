@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { appUserEmailAddresses, canDeliverAccountEmail } from '@/lib/account-email'
+import { notificationEmailAddresses, canDeliverAccountEmail } from '@/lib/account-email'
 import { environment } from '@/lib/env'
 import { escapeHTML } from '@/lib/html-escape'
 import { logServerEvent } from '@/lib/observability/logger'
@@ -49,7 +49,7 @@ export async function sendReconnectAlert(
     )
     if (!claimed) return false
 
-    const recipients = await appUserEmailAddresses(payload)
+    const recipients = await notificationEmailAddresses(payload)
     if (recipients.length === 0) return false
 
     const message = reconnectAlertEmail({

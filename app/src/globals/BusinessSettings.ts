@@ -7,6 +7,7 @@ import {
   validateLocale,
   validateIanaTimezone,
 } from '@/lib/domain/validation'
+import { sendTestNotificationEmailEndpoint } from '@/lib/notification-test-email'
 
 import type { GlobalConfig } from 'payload'
 
@@ -18,6 +19,7 @@ export const BusinessSettings: GlobalConfig = {
     readVersions: authenticated,
     update: authenticated,
   },
+  endpoints: [sendTestNotificationEmailEndpoint],
   admin: {
     description:
       'Business-wide display defaults. Historical time and invoice snapshots are not rewritten when these values change.',
@@ -123,6 +125,19 @@ export const BusinessSettings: GlobalConfig = {
           ],
         },
         {
+          label: 'Notifications',
+          fields: [
+            {
+              name: 'notificationEmail',
+              type: 'email',
+              admin: {
+                description:
+                  'Where the app sends its notices, such as “SLA invoice ready” and Xero reconnect alerts. Leave empty to use your sign-in email.',
+              },
+            },
+          ],
+        },
+        {
           label: 'Support',
           fields: [
             {
@@ -162,6 +177,7 @@ export const BusinessSettings: GlobalConfig = {
         'dateDisplayStyle',
         'defaultTimezone',
         'locale',
+        'notificationEmail',
         'supportEmail',
         'supportPhone',
         'timeDisplayStyle',

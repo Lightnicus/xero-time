@@ -77,7 +77,8 @@ To enable delivery through Brevo:
 2. Create a Brevo API key and set `BREVO_API_KEY` as a server-only Vercel environment variable.
 3. Set `EMAIL_FROM_NAME` and `EMAIL_FROM_ADDRESS` in the same Vercel environment.
 4. Change `ACCOUNT_EMAIL_DELIVERY_MODE` from `manual` to `brevo` and redeploy.
-5. Request a password reset, then verify receipt, link host, expiry, and single-use behavior.
+5. Set **Business Settings → Notifications → Notification email** if notices should go somewhere other than your sign-in email, then send a test: `POST /api/globals/business-settings/send-test-email` while signed in (or with a user API key).
+6. Request a password reset, then verify receipt, link host, expiry, and single-use behavior.
 
 The application fails at startup if Brevo mode is missing any required value or the sender is malformed. Password-reset delivery also checks that Payload initialized the `brevo-rest` adapter before generating a token. Brevo HTTP failures keep the generic public response. The alert and SLA emails are best-effort: a failed send is logged and never affects the job that triggered it.
 

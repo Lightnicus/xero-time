@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { appUserEmailAddresses, canDeliverAccountEmail } from '@/lib/account-email'
+import { notificationEmailAddresses, canDeliverAccountEmail } from '@/lib/account-email'
 import { formatScaledAmount } from '@/lib/domain/money'
 import { environment } from '@/lib/env'
 import { escapeHTML } from '@/lib/html-escape'
@@ -63,7 +63,7 @@ export async function sendSlaChargesReadyEmail(
   if (charges.length === 0) return false
   try {
     if (!canDeliverAccountEmail(payload)) return false
-    const recipients = await appUserEmailAddresses(payload)
+    const recipients = await notificationEmailAddresses(payload)
     if (recipients.length === 0) return false
     const message = slaReadyEmail({
       billingURL: new URL('/app/billing#sla-invoices', environment.serverURL).toString(),

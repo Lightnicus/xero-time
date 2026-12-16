@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/account-email', () => ({
-  appUserEmailAddresses: async (payload: Payload) =>
+  notificationEmailAddresses: async (payload: Payload) =>
     (await payload.find({ collection: 'users' })).docs.map((user) => user.email),
   canDeliverAccountEmail: mocks.canDeliverAccountEmail,
 }))
