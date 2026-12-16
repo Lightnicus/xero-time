@@ -16,7 +16,7 @@ const workflowLinks = [
     label: 'Customer billing',
   },
   {
-    description: 'Set project rates and map projects to Xero invoice items.',
+    description: 'Set project rates, monthly SLAs, and Xero invoice items.',
     href: '/app/settings/projects',
     label: 'Project billing',
   },

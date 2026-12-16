@@ -63,6 +63,8 @@ export type BillingEntryBase = {
   projectID: string
   projectName: string
   rateScaled: number
+  /** YYYY-MM on a monthly SLA charge; absent on worked time. */
+  slaPeriod?: string
   timezone: string
   updatedAt: string
   userID: string

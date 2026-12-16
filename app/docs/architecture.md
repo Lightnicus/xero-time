@@ -21,4 +21,6 @@ There are no roles. A signed-in user can use the custom `/app` UI and Payload Ad
 - `src/app/(frontend)`: custom pages and bounded route handlers; `src/app/(payload)` contains Payload Admin.
 - `tests`: unit, real replica-set integration, and Playwright browser coverage.
 
+A monthly SLA charge is a time entry marked with its `slaPeriod` (YYYY-MM), so it is reserved, exported, released and rebilled by the same saga as worked time. The per-minute cron (and the billing page) prepares due charges from each project's SLA settings, one per project and month, which is enforced by a partial unique index. The time screens exclude SLA charges.
+
 Mongo IDs and Xero IDs remain durable references; names and financial values used for billing are immutable snapshots. Historical records survive customer and project archival. The audit log records events automatically.

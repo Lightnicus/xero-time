@@ -17,6 +17,7 @@ import {
 import { confirmBillingPreview } from '@/lib/billing/reservation'
 import { normalizeBillingFilter } from '@/lib/billing/selection'
 import { createSelectionToken, readSelectionToken } from '@/lib/billing/selection-token'
+import { createSlaInvoice, skipSlaCharge } from '@/lib/billing/sla-charges'
 import { isValidCalendarDate } from '@/lib/domain/validation'
 import { requireAppSession } from '@/lib/member-app/session'
 import { enforceRateLimit, rateLimitKey } from '@/lib/security/rate-limit'
@@ -132,6 +133,31 @@ export async function confirmBillingExportAction(formData: FormData): Promise<vo
   revalidatePath('/app/billing/exports')
   const status = result.status === 'dispatch-pending' ? 'dispatch-pending' : 'created'
   redirect(`/app/billing/exports?batch=${encodeURIComponent(result.batchID)}&status=${status}`)
+}
+
+export async function createSlaInvoiceAction(formData: FormData): Promise<void> {
+  const session = await commandSession()
+  let result: Awaited<ReturnType<typeof createSlaInvoice>>
+  try {
+    result = await createSlaInvoice(session, value(formData, 'entryID'))
+  } catch {
+    redirect('/app/billing?status=sla-invoice-failed#sla-invoices')
+  }
+  revalidatePath('/app/billing')
+  revalidatePath('/app/billing/exports')
+  const status = result.status === 'dispatch-pending' ? 'dispatch-pending' : 'created'
+  redirect(`/app/billing/exports?batch=${encodeURIComponent(result.batchID)}&status=${status}`)
+}
+
+export async function skipSlaChargeAction(formData: FormData): Promise<void> {
+  const session = await commandSession()
+  try {
+    await skipSlaCharge(session, value(formData, 'entryID'))
+  } catch {
+    redirect('/app/billing?status=sla-skip-failed#sla-invoices')
+  }
+  revalidatePath('/app/billing')
+  redirect('/app/billing?status=sla-skipped#sla-invoices')
 }
 
 export async function cancelExportAction(formData: FormData): Promise<void> {

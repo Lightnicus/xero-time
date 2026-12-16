@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 
 import { createLocalReq, getPayload } from 'payload'
 
+import { prepareDueSlaCharges, type SlaPreparationResult } from '@/lib/billing/sla-charges'
 import { environment } from '@/lib/env'
 import { logServerEvent } from '@/lib/observability/logger'
 import { prepareXeroQueue } from '@/lib/xero/export/maintenance'
@@ -52,9 +53,23 @@ export async function GET(request: Request): Promise<Response> {
   if (!acquired) return json({ state: 'already-running' }, 202)
 
   try {
+    // Monthly SLA charges are local billing items; preparing them needs no Xero access, so it runs
+    // even while Xero processing is paused, and a failure never holds up the export queue.
+    let sla: null | SlaPreparationResult = null
+    try {
+      sla = await prepareDueSlaCharges(payload)
+    } catch (error) {
+      logServerEvent(payload, 'error', 'sla.preparation-failed', {
+        message: error instanceof Error ? error.message : 'unknown',
+      })
+    }
+    const slaSummary = sla
+      ? { created: sla.created, failed: sla.failedProjectIDs.length }
+      : { state: 'failed' }
     const req = await createLocalReq({}, payload)
     const preparation = await prepareXeroQueue(payload, req)
-    if (preparation.state === 'processing-paused') return json(preparation, 200)
+    if (preparation.state === 'processing-paused')
+      return json({ ...preparation, sla: slaSummary }, 200)
     await payload.jobs.run({
       limit: 5,
       overrideAccess: true,
@@ -68,7 +83,7 @@ export async function GET(request: Request): Promise<Response> {
       dispatched: preparation.dispatched,
       recovered: preparation.recovered,
     })
-    return json({ preparation, state: 'complete' }, 200)
+    return json({ preparation, sla: slaSummary, state: 'complete' }, 200)
   } finally {
     await locks.updateOne(
       { _id: 'xero-queue-runner' as never, leaseID },

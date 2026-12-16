@@ -3,10 +3,19 @@ import { ValidationError } from 'payload'
 import { authenticatedField, systemFieldWrite } from '@/access/domain'
 import { authenticated, signedInAdmin } from '@/access/roles'
 import { auditCollectionChange } from '@/lib/audit/change-hooks'
+import {
+  MAX_SLA_HOURS_PER_MONTH,
+  slaHoursToSeconds,
+  slaPeriodForDate,
+  validateSlaHours,
+  validateSlaPeriod,
+} from '@/lib/billing/sla'
 import { formatScaledAmount } from '@/lib/domain/money'
 import {
   DEFAULT_CURRENCY,
+  DEFAULT_TIMEZONE,
   currencyOptions,
+  isValidIanaTimezone,
   isRecord,
   normalizeCurrencyCode,
   relationshipID,
@@ -317,6 +326,42 @@ const validateCustomerCurrency: CollectionBeforeValidateHook<ProjectHookDocument
     )
   }
 
+  return data
+}
+
+const businessTimezone = async (req: PayloadRequest): Promise<string> => {
+  const settings = await req.payload.findGlobal({
+    slug: 'business-settings',
+    depth: 0,
+    overrideAccess: true,
+    req,
+  })
+  const timezone = isRecord(settings) ? settings.defaultTimezone : null
+  return isValidIanaTimezone(timezone) ? timezone : DEFAULT_TIMEZONE
+}
+
+/**
+ * A monthly SLA needs its hours; the first month defaults to the current one. The prepared-month
+ * cursor is only advanced by the SLA job, so turning an SLA off and on again never re-creates a
+ * month that was already prepared (or skipped by deleting its charge).
+ */
+export const validateSlaSettings: CollectionBeforeChangeHook<ProjectHookDocument> = async ({
+  data,
+  originalDoc,
+  req,
+}) => {
+  const merged = { ...originalDoc, ...data }
+  if (merged.slaEnabled !== true) return data
+  if (slaHoursToSeconds(merged.slaHoursPerMonth) === null) {
+    return projectValidationError(
+      'slaHoursPerMonth',
+      `Enter the SLA hours per month (more than 0, at most ${MAX_SLA_HOURS_PER_MONTH}).`,
+      req,
+    )
+  }
+  if (!merged.slaStartPeriod) {
+    data.slaStartPeriod = slaPeriodForDate(new Date(), await businessTimezone(req))
+  }
   return data
 }
 
@@ -637,6 +682,71 @@ export const Projects: CollectionConfig = {
             },
           ],
         },
+        {
+          label: 'SLA',
+          description:
+            'A monthly SLA charges its hours at the project rate on the 1st of each month (business timezone), ready to send to Xero from the billing queue. Time logged on the project is billed separately as usual.',
+          fields: [
+            {
+              type: 'row',
+              fields: [
+                {
+                  name: 'slaEnabled',
+                  label: 'Monthly SLA',
+                  type: 'checkbox',
+                  defaultValue: false,
+                  admin: { width: '25%' },
+                },
+                {
+                  name: 'slaHoursPerMonth',
+                  label: 'Hours per month',
+                  type: 'number',
+                  min: 0,
+                  max: MAX_SLA_HOURS_PER_MONTH,
+                  validate: validateSlaHours,
+                  admin: {
+                    description: 'Charged at the project hourly rate, for example 10 or 7.5.',
+                    step: 0.25,
+                    width: '25%',
+                  },
+                },
+                {
+                  name: 'slaStartPeriod',
+                  label: 'First month',
+                  type: 'text',
+                  maxLength: 7,
+                  validate: validateSlaPeriod,
+                  admin: {
+                    description: 'YYYY-MM. Defaults to the current month.',
+                    placeholder: '2027-01',
+                    width: '25%',
+                  },
+                  hooks: {
+                    beforeValidate: [
+                      ({ value }) => (typeof value === 'string' ? value.trim() || null : value),
+                    ],
+                  },
+                },
+                {
+                  name: 'slaLastPreparedPeriod',
+                  label: 'Last month prepared',
+                  type: 'text',
+                  maxLength: 7,
+                  access: {
+                    create: systemFieldWrite,
+                    read: authenticatedField,
+                    update: systemFieldWrite,
+                  },
+                  admin: {
+                    description: 'Set when the monthly charge is prepared.',
+                    readOnly: true,
+                    width: '25%',
+                  },
+                },
+              ],
+            },
+          ],
+        },
       ],
     },
     ...attributionFields,
@@ -652,6 +762,9 @@ export const Projects: CollectionConfig = {
         'hourlyRateScaled',
         'name',
         'revenueAccountCode',
+        'slaEnabled',
+        'slaHoursPerMonth',
+        'slaStartPeriod',
         'status',
         'taxType',
         'trackingCategories',
@@ -660,7 +773,12 @@ export const Projects: CollectionConfig = {
         'xeroItemNameSnapshot',
       ]),
     ],
-    beforeChange: [validateXeroItemMappingChange, protectCommercialChanges, attributeChange],
+    beforeChange: [
+      validateXeroItemMappingChange,
+      protectCommercialChanges,
+      validateSlaSettings,
+      attributeChange,
+    ],
     beforeValidate: [validateCustomerCurrency],
   },
   indexes: [{ fields: ['customer', 'status'] }, { fields: ['status', 'name'] }],

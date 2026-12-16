@@ -6,6 +6,7 @@ import type { AppSession } from '@/lib/member-app/session'
 import { durationToQuantityScaled, quantityRateAmountScaled } from './math'
 import { xeroConnectionBlockers } from './remediation'
 import { normalizeBillingFilter } from './selection'
+import { isValidSlaPeriod } from './sla'
 
 import type {
   BillingBlocker,
@@ -364,6 +365,7 @@ export async function getBillingEligibility(
         stringValue(project?.name, 200) ||
         'Unknown project',
       rateScaled: Number.isSafeInteger(rateScaled) ? rateScaled : 0,
+      slaPeriod: isValidSlaPeriod(entry.slaPeriod) ? entry.slaPeriod : undefined,
       timezone: stringValue(entry.timezone, 100) || filter.timezone,
       updatedAt: stringValue(entry.updatedAt, 100),
       userID,

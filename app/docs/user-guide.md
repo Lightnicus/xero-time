@@ -24,6 +24,14 @@ Background returns after durable dispatch. **Wait for Xero** uses the same job a
 
 You can release an invoice only after Xero confirms it is deleted or voided. The full invoice's entries return to the normal queue and replacement preserves lineage.
 
+## Monthly SLA invoices
+
+A project can have a monthly SLA: a set number of hours each month, charged at the project rate and billed in advance. Turn it on under **Settings → Project billing → Monthly SLAs**: tick **Charge a monthly SLA for this project**, enter the hours per month (for example 10 or 7.5) and the first month, and save.
+
+On the 1st of each month (in the business timezone from Business Settings) the app prepares that month's charge, for example “SLA – March 2027 (10 hours)” at 10 × the project rate. If the first month is earlier than the current month, the missing months are prepared straight away (at most the latest 12). The charge waits at the top of the **Billing queue** under **SLA invoices**. **Create invoice in Xero** creates it as its own draft invoice in Xero, dated the 1st of its month, using the project's Xero item, account, tax and the customer's invoice reference, through the same checks as any other export. If something blocks it (for example an unmapped contact), the row lists the fix instead.
+
+The charge is also an ordinary line in the queue below, so it can go on a combined invoice instead if you select it with other time. Time you log on an SLA project is billed separately, as usual. SLA charges are not worked time, so they do not appear on the time screens or in time totals, and they cannot be edited. **Skip this month…** deletes an unbilled charge, and that month is not prepared again. A rate recalculation includes unbilled SLA charges. Changing the hours applies from the next month prepared. Turning an SLA off stops new charges; when you turn it back on, choose the month to start from.
+
 ## When the Xero connection stops working
 
 Xero can stop accepting the saved connection: someone disconnects the app from Xero's Connected Apps page, the Xero user who connected it loses access, the connection goes unused for 60 days, or the accounting app's client secret is regenerated. When that happens, the connection shows **Action required**, every page shows a banner saying Xero needs to be reconnected, and you get one email about it (when Resend email delivery is configured). The connection is checked every day, even while processing is paused, so leaving the app idle does not let it lapse.

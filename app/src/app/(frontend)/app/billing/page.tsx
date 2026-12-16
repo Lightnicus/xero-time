@@ -16,6 +16,7 @@ import {
   summarizeBillingRemediation,
 } from '@/lib/billing/remediation'
 import { summarizeSelection } from '@/lib/billing/selection'
+import { getSlaBillingOverview } from '@/lib/billing/sla-charges'
 import { formatScaledAmount } from '@/lib/domain/money'
 import { formatCalendarDateInTimezone } from '@/lib/domain/validation'
 import { requireAppSession } from '@/lib/member-app/session'
@@ -25,6 +26,7 @@ import {
   refreshBillingReferenceDataAction,
   startBillingPreviewAction,
 } from './actions'
+import { SlaInvoicesPanel } from './SlaInvoicesPanel'
 
 import type { Metadata } from 'next'
 
@@ -108,6 +110,22 @@ const statusNotice = (status: string): { message: string; tone: 'success' | 'war
       tone: 'warning',
     }
   }
+  if (status === 'sla-invoice-failed') {
+    return {
+      message:
+        'The SLA invoice was not created: the charge or its billing setup changed. Review the SLA invoices below and try again.',
+      tone: 'warning',
+    }
+  }
+  if (status === 'sla-skip-failed') {
+    return {
+      message: 'The SLA charge could not be skipped. It may already be invoiced.',
+      tone: 'warning',
+    }
+  }
+  if (status === 'sla-skipped') {
+    return { message: 'The SLA month was skipped.', tone: 'success' }
+  }
   if (status === 'references-refreshed') {
     return {
       message:
@@ -167,6 +185,8 @@ export default async function BillingQueuePage({
     timezone: session.user.timezone,
     userID: param(params, 'userID'),
   }
+  // Prepares any due monthly SLA charges first, so they also appear in the queue below.
+  const slaOverview = await getSlaBillingOverview(session)
   const eligibility = await getBillingEligibility(session, filter)
   const hasQueueFilter = [
     filter.blocker,
@@ -318,6 +338,11 @@ export default async function BillingQueuePage({
           </ul>
         </section>
       )}
+
+      <SlaInvoicesPanel
+        acceptingNewExports={eligibility.settingsDocument.acceptingNewExports === true}
+        overview={slaOverview}
+      />
 
       <section className="billing-filter-surface" aria-label="Billing filters">
         <PendingNavigationForm action="/app/billing" className="billing-filter-form" method="get">
