@@ -315,3 +315,38 @@
     min-width: 0;
   }
 }
+
+/* Takes the form's width instead of widening it: its help text would otherwise squeeze the
+   project summary beside it in the mapping row. */
+.sla-hours-changes {
+  contain: inline-size;
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.sla-hours-changes legend {
+  padding: 0 0.3rem;
+  font-weight: 700;
+}
+
+.sla-hours-changes > small {
+  color: var(--ink-soft);
+}
+
+.sla-hours-change-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.6rem;
+}
+
+@media (max-width: 620px) {
+  .sla-hours-change-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

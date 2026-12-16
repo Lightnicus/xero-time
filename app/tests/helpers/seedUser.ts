@@ -424,3 +424,23 @@ export async function cleanupTestUser(): Promise<void> {
 
   await cleanE2EDatabase(payload)
 }
+
+/** Turns on a Payload API key for the E2E user, as Ed does in Payload Admin for agent access. */
+export async function enableTestUserAPIKey(apiKey: string): Promise<void> {
+  assertIsolatedE2EDatabase()
+  const payload = await getPayload({ config })
+  const users = await payload.find({
+    collection: 'users',
+    limit: 1,
+    overrideAccess: true,
+    where: { email: { equals: testUser.email } },
+  })
+  const user = users.docs[0]
+  if (!user) throw new Error('The E2E user does not exist.')
+  await payload.update({
+    collection: 'users',
+    data: { apiKey, enableAPIKey: true },
+    id: user.id,
+    overrideAccess: true,
+  })
+}

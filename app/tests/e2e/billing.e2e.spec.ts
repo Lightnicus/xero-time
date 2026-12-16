@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test'
 
-import { cleanupTestUser, seedBillingAppFixture, testUser } from '../helpers/seedUser'
+import {
+  cleanupTestUser,
+  enableTestUserAPIKey,
+  seedBillingAppFixture,
+  testUser,
+} from '../helpers/seedUser'
 
 const signIn = async (page: import('@playwright/test').Page): Promise<void> => {
   await page.goto('/login')
@@ -337,5 +342,55 @@ test.describe.serial('Billing application', () => {
     await expect(page).toHaveURL(/status=sla-skipped/)
     await expect(slaPanel).toContainText('All SLA invoices are up to date.')
     await expect(page.getByRole('checkbox', { name: /^Select SLA – / })).toHaveCount(0)
+  })
+
+  test('applies an SLA hours schedule through the REST API with a user API key', async ({
+    page,
+    request,
+  }) => {
+    const apiKey = 'e2e-agent-key-0f5d2c7a-1b3e-4c8f-9a6d'
+    await enableTestUserAPIKey(apiKey)
+    const headers = { Authorization: `users API-Key ${apiKey}` }
+
+    expect((await request.get('/api/projects?where[code][equals]=E2E-BILL')).status()).toBe(403)
+    const found = await request.get('/api/projects?where[code][equals]=E2E-BILL&depth=0', {
+      headers,
+    })
+    expect(found.ok()).toBe(true)
+    const projectID = ((await found.json()) as { docs: { id: string }[] }).docs[0]?.id
+    expect(projectID).toBeTruthy()
+
+    const updated = await request.patch(`/api/projects/${projectID}?depth=0`, {
+      data: {
+        slaEnabled: true,
+        slaHoursChanges: [{ fromPeriod: '2099-04', hoursPerMonth: 4 }],
+        slaHoursPerMonth: 8,
+        slaStartPeriod: '2099-01',
+      },
+      headers,
+    })
+    expect(updated.ok()).toBe(true)
+    expect(((await updated.json()) as { doc: Record<string, unknown> }).doc).toMatchObject({
+      slaHoursChanges: [{ fromPeriod: '2099-04', hoursPerMonth: 4 }],
+      slaHoursPerMonth: 8,
+      slaStartPeriod: '2099-01',
+    })
+
+    await signIn(page)
+    await page.goto('/app/settings/projects#sla')
+    const row = page.locator('#sla .mapping-row').filter({ hasText: 'E2E-BILL' })
+    await expect(row).toContainText('8 hours × NZD 200.01/h = NZD 1,600.04 per month before tax')
+    await expect(row).toContainText(', then 4 hours from April 2099')
+    await expect(row.getByLabel('Hours change 1: from month')).toHaveValue('2099-04')
+    await expect(row.getByLabel('Hours change 1: hours per month')).toHaveValue('4')
+
+    await row.getByRole('button', { name: 'Add hours change' }).click()
+    await row.getByLabel('Hours change 2: from month').fill('2099-07')
+    await row.getByLabel('Hours change 2: hours per month').fill('0')
+    await row.getByRole('button', { name: 'Save SLA' }).click()
+    await expect(page.getByRole('status')).toContainText('SLA settings saved for E2E-BILL')
+    await expect(page.locator('#sla .mapping-row').filter({ hasText: 'E2E-BILL' })).toContainText(
+      ', then 4 hours from April 2099, then stops from July 2099',
+    )
   })
 })

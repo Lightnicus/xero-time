@@ -18,6 +18,7 @@ import {
   slaHoursToSeconds,
   slaPeriodForDate,
   slaPeriodsDue,
+  slaSecondsForPeriod,
   slaPeriodStartDate,
 } from './sla'
 
@@ -62,8 +63,7 @@ const prepareProject = async (
         req,
       })
       if (project.slaEnabled !== true || project.status !== 'active') return 0
-      const durationSeconds = slaHoursToSeconds(project.slaHoursPerMonth)
-      if (durationSeconds === null || !project.slaStartPeriod) return 0
+      if (slaHoursToSeconds(project.slaHoursPerMonth) === null || !project.slaStartPeriod) return 0
       const periods = slaPeriodsDue({
         currentPeriod,
         lastPreparedPeriod: project.slaLastPreparedPeriod,
@@ -74,6 +74,16 @@ const prepareProject = async (
 
       let created = 0
       for (const period of periods) {
+        const durationSeconds = slaSecondsForPeriod({
+          changes: project.slaHoursChanges,
+          hoursPerMonth: project.slaHoursPerMonth,
+          period,
+        })
+        if (durationSeconds === null) {
+          throw new Error(`Project ${project.code} has invalid SLA hours changes.`)
+        }
+        // A 0-hour month (the SLA was stopped by a scheduled change) is passed over.
+        if (durationSeconds === 0) continue
         const existing = await payload.count({
           collection: 'time-entries',
           overrideAccess: true,
@@ -120,7 +130,6 @@ export type SlaProjectSummary = {
   code: string
   currency: string
   customerName: string
-  durationSeconds: number
   hourlyRateScaled: number
   id: string
   lastPreparedPeriod: null | string
@@ -162,7 +171,6 @@ export async function getSlaBillingOverview(session: AppSession): Promise<SlaBil
     code: project.code,
     currency: project.currency,
     customerName: typeof project.customer === 'object' ? project.customer.name : '',
-    durationSeconds: slaHoursToSeconds(project.slaHoursPerMonth) ?? 0,
     hourlyRateScaled: project.hourlyRateScaled,
     id: String(project.id),
     lastPreparedPeriod: project.slaLastPreparedPeriod ?? null,

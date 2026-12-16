@@ -32,6 +32,12 @@ On the 1st of each month (in the business timezone from Business Settings) the a
 
 The charge is also an ordinary line in the queue below, so it can go on a combined invoice instead if you select it with other time. Time you log on an SLA project is billed separately, as usual. SLA charges are not worked time, so they do not appear on the time screens or in time totals, and they cannot be edited. **Skip this month…** deletes an unbilled charge, and that month is not prepared again. A rate recalculation includes unbilled SLA charges. Changing the hours applies from the next month prepared. Turning an SLA off stops new charges; when you turn it back on, choose the month to start from.
 
+To change the hours on a schedule, use **Add hours change**: from that month on, the charge uses the new hours until the next change. For example, 8 hours from January 2027 with a change to 4 hours from April 2027 charges 8 hours for January to March and 4 hours every month after that. A change to 0 hours stops the SLA from that month. Each change must start after the first month.
+
+## Agent access to the live app
+
+Payload API keys let a trusted agent apply settings you ask for (for example an SLA schedule) on the live app. In Payload Admin open **Users**, open your user, tick **Enable API Key**, save, and copy the key. Requests that send `Authorization: users API-Key <key>` to the REST API (`/api/...`) act as your user, with full access, and are recorded in the audit log as you. To revoke the key, untick **Enable API Key** (or generate a new key) and save.
+
 ## When the Xero connection stops working
 
 Xero can stop accepting the saved connection: someone disconnects the app from Xero's Connected Apps page, the Xero user who connected it loses access, the connection goes unused for 60 days, or the accounting app's client secret is regenerated. When that happens, the connection shows **Action required**, every page shows a banner saying Xero needs to be reconnected, and you get one email about it (when Resend email delivery is configured). The connection is checked every day, even while processing is paused, so leaving the app idle does not let it lapse.

@@ -147,6 +147,10 @@ export const Users: CollectionConfig = {
       generateEmailSubject: () => 'Reset your Project Time password',
     },
     tokenExpiration: 2 * 60 * 60,
+    // A user can enable an API key in Payload Admin (Users → your user → Enable API Key). Requests
+    // that send `Authorization: users API-Key <key>` act as that user, which lets a trusted agent
+    // apply settings on the live app. Untick the box or generate a new key to revoke it.
+    useAPIKey: true,
     useSessions: true,
   },
   disableDuplicate: true,

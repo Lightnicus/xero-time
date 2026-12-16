@@ -35,6 +35,7 @@ let payload: Payload
 let ownerSession: AppSession
 let ownerReq: PayloadRequest
 let projectID: string
+let customerID: string
 
 const clear = async () => {
   for (const slug of [
@@ -180,6 +181,7 @@ describe.sequential('monthly SLA charges', () => {
       overrideAccess: true,
       req: ownerReq,
     })
+    customerID = String(customer.id)
     const project = await payload.create({
       collection: 'projects',
       data: {
@@ -418,5 +420,87 @@ describe.sequential('monthly SLA charges', () => {
       req: ownerReq,
     })
     expect((await prepareDueSlaCharges(payload, { now: april })).created).toBe(1)
+  })
+
+  it('follows scheduled hours changes: 8 h for three months, then 4 h with no end', async () => {
+    const project = await payload.create({
+      collection: 'projects',
+      data: {
+        code: 'VENJAKOB',
+        currency: 'NZD',
+        customer: customerID,
+        hourlyRateScaled: 1_500_000,
+        name: 'Venjakob SLA',
+        slaEnabled: true,
+        slaHoursChanges: [{ fromPeriod: '2027-04', hoursPerMonth: 4 }],
+        slaHoursPerMonth: 8,
+        slaStartPeriod: '2027-01',
+        status: 'active',
+        xeroItemId: ITEM_ID,
+      },
+      overrideAccess: true,
+      req: ownerReq,
+    })
+    await expect(
+      payload.update({
+        collection: 'projects',
+        data: {
+          slaHoursChanges: [
+            { fromPeriod: '2027-05', hoursPerMonth: 4 },
+            { fromPeriod: '2027-05', hoursPerMonth: 2 },
+          ],
+        },
+        id: project.id,
+        overrideAccess: true,
+        req: ownerReq,
+      }),
+    ).rejects.toThrow(/slaHoursChanges/)
+
+    const june = new Date('2027-06-01T00:00:00.000Z')
+    expect((await prepareDueSlaCharges(payload, { now: june })).failedProjectIDs).toEqual([])
+    const charges = (
+      await payload.find({
+        collection: 'time-entries',
+        depth: 0,
+        overrideAccess: true,
+        pagination: false,
+        sort: 'workDate',
+        where: { project: { equals: project.id } },
+      })
+    ).docs
+    expect(charges.map((entry) => [entry.slaPeriod, entry.durationSeconds])).toEqual([
+      ['2027-01', 28_800],
+      ['2027-02', 28_800],
+      ['2027-03', 28_800],
+      ['2027-04', 14_400],
+      ['2027-05', 14_400],
+      ['2027-06', 14_400],
+    ])
+    expect(charges[3]?.description).toBe('SLA – April 2027 (4 hours)')
+
+    // A 0-hour change stops the SLA from that month without failing the run.
+    await payload.update({
+      collection: 'projects',
+      data: {
+        slaHoursChanges: [
+          { fromPeriod: '2027-04', hoursPerMonth: 4 },
+          { fromPeriod: '2027-07', hoursPerMonth: 0 },
+        ],
+      },
+      id: project.id,
+      overrideAccess: true,
+      req: ownerReq,
+    })
+    const august = await prepareDueSlaCharges(payload, {
+      now: new Date('2027-08-01T00:00:00.000Z'),
+    })
+    expect(august.failedProjectIDs).toEqual([])
+    expect(
+      await payload.count({
+        collection: 'time-entries',
+        overrideAccess: true,
+        where: { project: { equals: project.id } },
+      }),
+    ).toMatchObject({ totalDocs: 6 })
   })
 })
